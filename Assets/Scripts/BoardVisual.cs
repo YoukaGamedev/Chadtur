@@ -1,11 +1,9 @@
 // ================================================================
-// BoardVisual.cs – Rendering papan catur 2D dan input handler
-//                  menggunakan SpriteRenderer + TextMeshPro
+// BoardVisual.cs – Rendering papan catur 2D menggunakan Sprite
 // ================================================================
 
 using System.Collections.Generic;
 using UnityEngine;
-using TMPro;
 
 public class BoardVisual : MonoBehaviour
 {
@@ -18,46 +16,46 @@ public class BoardVisual : MonoBehaviour
     public Color checkColor       = new Color(0.95f, 0.15f, 0.15f, 0.7f);
     public Color lastMoveColor    = new Color(0.95f, 0.85f, 0.20f, 0.5f);
 
-    [Header("Piece Appearance")]
-    public TMP_FontAsset pieceFont;          // Opsional: font chess symbol
-    public float         squareSize  = 1f;
-    public float         fontSize    = 70f;
+    [Header("Board")]
+    public float squareSize = 1f;
+
+    [Header("Piece Sprites")]
+    public Sprite whitePawn;
+    public Sprite whiteKnight;
+    public Sprite whiteBishop;
+    public Sprite whiteRook;
+    public Sprite whiteQueen;
+    public Sprite whiteKing;
+
+    public Sprite blackPawn;
+    public Sprite blackKnight;
+    public Sprite blackBishop;
+    public Sprite blackRook;
+    public Sprite blackQueen;
+    public Sprite blackKing;
 
     // ─── Runtime Fields ───────────────────────────────────────────
-    private GameObject[,]    squares    = new GameObject[8, 8];
-    private SpriteRenderer[,] squareSR  = new SpriteRenderer[8, 8];
-    private GameObject[,]    highlights = new GameObject[8, 8];
-    private GameObject[,]    pieces     = new GameObject[8, 8];
+    private GameObject[,] squares = new GameObject[8, 8];
+    private SpriteRenderer[,] squareSR = new SpriteRenderer[8, 8];
+    private GameObject[,] highlights = new GameObject[8, 8];
+    private GameObject[,] pieces = new GameObject[8, 8];
 
-    private int      selectedRow = -1, selectedCol = -1;
+    private int selectedRow = -1, selectedCol = -1;
     private List<Move> legalMoves = new List<Move>();
-    private Move     lastMove;
-    private bool     lastMoveValid = false;
-
-    // ─── Symbol pion (Unicode chess) ─────────────────────────────
-    // putih: ♔♕♖♗♘♙   hitam: ♚♛♜♝♞♟
-    // Jika font tidak support, gunakan huruf: K Q R B N P
-    private static readonly string[] WhiteSymbols = { "?", "p", "n", "b", "r", "k", "q" };
-    private static readonly string[] BlackSymbols = { "?", "o", "m", "v", "t", "l", "w" };
-
-    // Symbol Unicode (gunakan jika font support)
-    private static readonly string[] WhiteUnicode = { "?", "♙", "♘", "♗", "♖", "♕", "♔" };
-    private static readonly string[] BlackUnicode = { "?", "♟", "♞", "♝", "♜", "♛", "♚" };
-
-    public bool useUnicodeSymbols = false; // Ganti true jika font support
+    private Move lastMove;
+    private bool lastMoveValid = false;
 
     // ─── Start ───────────────────────────────────────────────────
     private void Start()
     {
         BuildBoard();
+
         var gm = GameManager.Instance;
         if (gm == null) return;
 
-        gm.OnGameStart      += RefreshBoard;
-        gm.OnMoveMade       += OnMoveMade;
-        gm.OnCheckDetected  += OnCheck;
-        gm.OnCheckmate      += (c) => { };
-        gm.OnStalemate      += () => { };
+        gm.OnGameStart += RefreshBoard;
+        gm.OnMoveMade += OnMoveMade;
+        gm.OnCheckDetected += OnCheck;
 
         gm.StartGame();
     }
@@ -66,15 +64,15 @@ public class BoardVisual : MonoBehaviour
     {
         var gm = GameManager.Instance;
         if (gm == null) return;
-        gm.OnGameStart     -= RefreshBoard;
-        gm.OnMoveMade      -= OnMoveMade;
+
+        gm.OnGameStart -= RefreshBoard;
+        gm.OnMoveMade -= OnMoveMade;
         gm.OnCheckDetected -= OnCheck;
     }
 
-    // ─── Bangun Papan ─────────────────────────────────────────────
+    // ─── Build Board ─────────────────────────────────────────────
     private void BuildBoard()
     {
-        // Parent untuk squares
         var squareParent = new GameObject("Squares");
         squareParent.transform.SetParent(transform);
 
@@ -97,85 +95,97 @@ public class BoardVisual : MonoBehaviour
 
                 var sr = sq.AddComponent<SpriteRenderer>();
                 sr.sprite = CreateSquareSprite();
-                sr.color  = ((r + c) % 2 == 0) ? darkSquareColor : lightSquareColor;
+                sr.color = ((r + c) % 2 == 0)
+                    ? darkSquareColor
+                    : lightSquareColor;
+
                 sr.sortingOrder = 0;
 
-                squares[r, c]   = sq;
-                squareSR[r, c]  = sr;
+                squares[r, c] = sq;
+                squareSR[r, c] = sr;
 
-                // ── Highlight overlay ──
+                // ── Highlight ──
                 var hl = new GameObject($"Hl_{r}_{c}");
                 hl.transform.SetParent(highlightParent.transform);
                 hl.transform.position = new Vector3(pos.x, pos.y, -0.05f);
 
                 var hlSR = hl.AddComponent<SpriteRenderer>();
-                hlSR.sprite       = CreateSquareSprite();
-                hlSR.color        = Color.clear;
+                hlSR.sprite = CreateSquareSprite();
+                hlSR.color = Color.clear;
                 hlSR.sortingOrder = 1;
 
                 highlights[r, c] = hl;
 
-                // ── Piece (TextMeshPro 3D) ──
+                // ── Piece Sprite ──
                 var pc = new GameObject($"Pc_{r}_{c}");
                 pc.transform.SetParent(pieceParent.transform);
                 pc.transform.position = new Vector3(pos.x, pos.y, -0.1f);
 
-                var tmp = pc.AddComponent<TextMeshPro>();
-                tmp.alignment   = TextAlignmentOptions.Center;
-                tmp.fontSize    = fontSize;
-                tmp.sortingOrder = 2;
-                if (pieceFont != null) tmp.font = pieceFont;
+                var pieceSR = pc.AddComponent<SpriteRenderer>();
+                pieceSR.sortingOrder = 2;
 
                 pieces[r, c] = pc;
             }
         }
     }
 
-    // ─── Update Input ─────────────────────────────────────────────
+    // ─── Input ───────────────────────────────────────────────────
     private void Update()
     {
         var gm = GameManager.Instance;
-        if (gm == null || gm.IsGameOver || gm.IsAIThinking) return;
+
+        if (gm == null || gm.IsGameOver || gm.IsAIThinking)
+            return;
 
         if (Input.GetMouseButtonDown(0))
         {
             Vector3 wp = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-            int col    = Mathf.FloorToInt(wp.x + 4f);
-            int row    = Mathf.FloorToInt(wp.y + 4f);
+
+            int col = Mathf.FloorToInt(wp.x + 4f);
+            int row = Mathf.FloorToInt(wp.y + 4f);
 
             if (gm.Logic.InBounds(row, col))
                 HandleClick(row, col);
         }
     }
 
-    // ─── Handle klik pada kotak ───────────────────────────────────
+    // ─── Handle Click ────────────────────────────────────────────
     private void HandleClick(int row, int col)
     {
-        var gm    = GameManager.Instance;
+        var gm = GameManager.Instance;
         var logic = gm.Logic;
 
         if (selectedRow == -1)
         {
-            // Tidak ada bidak dipilih
             TrySelectPiece(row, col, logic);
         }
         else
         {
-            // Ada bidak terpilih – coba lakukan move
             Move? foundMove = FindMove(row, col);
+
             if (foundMove.HasValue)
             {
                 ClearHighlights();
-                selectedRow = -1; selectedCol = -1;
+
+                selectedRow = -1;
+                selectedCol = -1;
+
                 legalMoves.Clear();
+
                 gm.ExecuteMove(foundMove.Value);
             }
             else
             {
-                // Klik ke bidak lain milik sendiri
+                // Illegal move sound
+                FindObjectOfType<GameUI>()?.PlayIllegalMove();
+
                 ClearHighlights();
-                selectedRow = -1; selectedCol = -1;
+
+                selectedRow = -1;
+                selectedCol = -1;
+
                 legalMoves.Clear();
+
                 TrySelectPiece(row, col, logic);
             }
         }
@@ -184,11 +194,21 @@ public class BoardVisual : MonoBehaviour
     private void TrySelectPiece(int row, int col, ChessLogic logic)
     {
         var piece = logic.board[row, col];
-        if (piece.IsEmpty || piece.color != logic.currentTurn) return;
+
+        // Illegal move sound
+        if (piece.IsEmpty || piece.color != logic.currentTurn)
+        {
+            FindObjectOfType<GameUI>()?.PlayIllegalMove();
+            return;
+        }
+
+        // Piece select sound
+        FindObjectOfType<GameUI>()?.PlayPieceSelect();
 
         selectedRow = row;
         selectedCol = col;
-        legalMoves  = logic.GetLegalMoves(row, col);
+
+        legalMoves = logic.GetLegalMoves(row, col);
 
         ShowHighlights();
     }
@@ -196,8 +216,11 @@ public class BoardVisual : MonoBehaviour
     private Move? FindMove(int row, int col)
     {
         foreach (var m in legalMoves)
+        {
             if (m.toRow == row && m.toCol == col)
                 return m;
+        }
+
         return null;
     }
 
@@ -206,117 +229,154 @@ public class BoardVisual : MonoBehaviour
     {
         ClearHighlights();
 
-        // Kotak terpilih
         SetHighlight(selectedRow, selectedCol, selectedColor);
 
-        // Gerakan yang valid
         foreach (var m in legalMoves)
         {
             var gm = GameManager.Instance;
-            bool isCapture = !gm.Logic.board[m.toRow, m.toCol].IsEmpty || m.isEnPassant;
+
+            bool isCapture =
+                !gm.Logic.board[m.toRow, m.toCol].IsEmpty ||
+                m.isEnPassant;
+
             if (isCapture)
-                SetHighlight(m.toRow, m.toCol, new Color(0.9f, 0.2f, 0.2f, 0.55f));
+                SetHighlight(m.toRow, m.toCol,
+                    new Color(0.9f, 0.2f, 0.2f, 0.55f));
             else
                 SetHighlight(m.toRow, m.toCol, highlightColor);
         }
 
-        // Last move
         if (lastMoveValid)
         {
             SetHighlight(lastMove.fromRow, lastMove.fromCol, lastMoveColor);
-            SetHighlight(lastMove.toRow,   lastMove.toCol,   lastMoveColor);
+            SetHighlight(lastMove.toRow, lastMove.toCol, lastMoveColor);
         }
     }
 
     private void ClearHighlights()
     {
         for (int r = 0; r < 8; r++)
+        {
             for (int c = 0; c < 8; c++)
             {
-                var sr = highlights[r, c].GetComponent<SpriteRenderer>();
-                sr.color = Color.clear;
+                highlights[r, c]
+                    .GetComponent<SpriteRenderer>()
+                    .color = Color.clear;
             }
+        }
 
-        // Tampilkan lagi last move
         if (lastMoveValid)
         {
             SetHighlight(lastMove.fromRow, lastMove.fromCol, lastMoveColor);
-            SetHighlight(lastMove.toRow,   lastMove.toCol,   lastMoveColor);
+            SetHighlight(lastMove.toRow, lastMove.toCol, lastMoveColor);
         }
     }
 
     private void SetHighlight(int r, int c, Color col)
     {
-        var sr = highlights[r, c].GetComponent<SpriteRenderer>();
-        sr.color = col;
+        highlights[r, c]
+            .GetComponent<SpriteRenderer>()
+            .color = col;
     }
 
-    // ─── Refresh tampilan board sepenuhnya ────────────────────────
+    // ─── Refresh Board ───────────────────────────────────────────
     private void RefreshBoard()
     {
         var gm = GameManager.Instance;
-        if (gm?.Logic == null) return;
+
+        if (gm?.Logic == null)
+            return;
 
         for (int r = 0; r < 8; r++)
         {
             for (int c = 0; c < 8; c++)
             {
                 var piece = gm.Logic.board[r, c];
-                var tmp   = pieces[r, c].GetComponent<TextMeshPro>();
+
+                var sr = pieces[r, c]
+                    .GetComponent<SpriteRenderer>();
 
                 if (piece.IsEmpty)
                 {
-                    tmp.text = "";
+                    sr.sprite = null;
+                    continue;
                 }
-                else
-                {
-                    bool isWhite = (piece.color == PieceColor.White);
-                    string[] symbols = useUnicodeSymbols
-                        ? (isWhite ? WhiteUnicode : BlackUnicode)
-                        : (isWhite ? WhiteSymbols : BlackSymbols);
 
-                    tmp.text  = symbols[(int)piece.type];
-                    tmp.color = isWhite
-                        ? new Color(1f, 0.97f, 0.85f)  // ivory untuk putih
-                        : new Color(0.12f, 0.08f, 0.05f); // coklat gelap untuk hitam
-                    tmp.outlineWidth = 0.25f;
-                    tmp.outlineColor = isWhite
-                        ? Color.white   // border hitam untuk piece putih
-                        : Color.black;  // border putih untuk piece hitam
-                }
+                sr.sprite = GetPieceSprite(piece);
             }
         }
+
         ClearHighlights();
     }
 
-    // ─── Callback setelah move dilakukan ─────────────────────────
+    // ─── Ambil Sprite Piece ──────────────────────────────────────
+    private Sprite GetPieceSprite(ChessPiece piece)
+    {
+        bool white = piece.color == PieceColor.White;
+
+        switch (piece.type)
+        {
+            case PieceType.Pawn:
+                return white ? whitePawn : blackPawn;
+
+            case PieceType.Knight:
+                return white ? whiteKnight : blackKnight;
+
+            case PieceType.Bishop:
+                return white ? whiteBishop : blackBishop;
+
+            case PieceType.Rook:
+                return white ? whiteRook : blackRook;
+
+            case PieceType.Queen:
+                return white ? whiteQueen : blackQueen;
+
+            case PieceType.King:
+                return white ? whiteKing : blackKing;
+        }
+
+        return null;
+    }
+
+    // ─── Move Callback ───────────────────────────────────────────
     private void OnMoveMade(Move move)
     {
-        lastMove      = move;
+        lastMove = move;
         lastMoveValid = true;
+
         RefreshBoard();
     }
 
-    // ─── Callback check ──────────────────────────────────────────
+    // ─── Check Callback ──────────────────────────────────────────
     private void OnCheck(PieceColor colorInCheck)
     {
-        var pos = GameManager.Instance.Logic.GetKingPosition(colorInCheck);
+        var pos = GameManager.Instance
+            .Logic
+            .GetKingPosition(colorInCheck);
+
         if (pos.row >= 0)
             SetHighlight(pos.row, pos.col, checkColor);
     }
 
-    // ─── Koordinat Board ↔ World ──────────────────────────────────
+    // ─── Board → World ───────────────────────────────────────────
     private Vector3 BoardToWorld(int row, int col)
     {
         return new Vector3(col - 3.5f, row - 3.5f, 0f);
     }
 
-    // ─── Buat sprite kotak 1x1 ────────────────────────────────────
+    // ─── Create 1x1 Sprite ───────────────────────────────────────
     private Sprite CreateSquareSprite()
     {
         var tex = new Texture2D(1, 1);
+
         tex.SetPixel(0, 0, Color.white);
         tex.Apply();
-        return Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+
+        return Sprite.Create(
+            tex,
+            new Rect(0, 0, 1, 1),
+            new Vector2(0.5f, 0.5f),
+            1f
+        );
     }
 }
